@@ -6,7 +6,7 @@
 HyperRayleigh Scattering Analysis
 """
 
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from matplotlib.backends.backend_gtk3cairo import FigureCanvasGTK3Cairo as FigureCanvas
 from matplotlib.widgets import SpanSelector
 from matplotlib.lines import Line2D
@@ -89,7 +89,7 @@ class MyWindow(Gtk.Window):
         self.bxTodos = Gtk.HBox(spacing=6)
         self.bxlist = Gtk.VBox(spacing=6)
 
-        self.fg = plt.figure()
+        self.fg = Figure()
         self.ax = self.fg.add_subplot(111)
 
         self.ax.set_title('HRS Signal')
@@ -102,7 +102,7 @@ class MyWindow(Gtk.Window):
         # self.cursor = Cursor(self.ax, useblit=True, horizOn=True,
         #                      color='#ff9896', lw=1.5, alpha=0.9)
 
-        self.fg2 = plt.figure()
+        self.fg2 = Figure()
         self.ax2 = self.fg2.add_subplot(111)
         self.ax2.set_xlabel(r'$I(\omega)$')
         self.ax2.set_ylabel(r'$I(2\omega)$')
@@ -111,7 +111,7 @@ class MyWindow(Gtk.Window):
 
         self.cv2 = FigureCanvas(self.fg2)
 
-        self.fg4 = plt.figure()
+        self.fg4 = Figure()
         self.ax4 = self.fg4.add_subplot(111)
         self.ax4.set_xlabel('Concentration')
         self.ax4.set_ylabel(r'$I(2\omega)/I^2(\omega)$')
