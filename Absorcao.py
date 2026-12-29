@@ -6,30 +6,26 @@
 HyperRayleigh Scattering Analysis
 """
 
-from matplotlib.backends.backend_gtk3agg import FigureCanvasGTK3Agg
+from matplotlib.backends.backend_gtk4agg import FigureCanvasGTK4Agg
 from matplotlib.widgets import SpanSelector
 import numpy as np
 from scipy.optimize import curve_fit
 
 from common import BaseWindow, guarded, run
-from gi.repository import Gtk
 
 APP_NAME = "Linear Absorption Analysis"
+APP_ID = "hrs.LinearAbsorption"
 
 
 class MyWindow(BaseWindow):
 
-    CANVAS = FigureCanvasGTK3Agg
+    CANVAS = FigureCanvasGTK4Agg
     COLUMNS = ("Sample", "Concentration", "Abs (532)")
     SKIP = True
+    SELECTABLE = False
 
     def __init__(self):
         BaseWindow.__init__(self, APP_NAME)
-
-        self.set_position(Gtk.WindowPosition.CENTER)
-
-        self.sel = self.treeview.get_selection()
-        self.sel.set_mode(Gtk.SelectionMode.NONE)
 
         self.ax.set_title('Absorption Spectrum')
         self.ax.set_xlabel(r'$\lambda$ (nm)')
@@ -59,12 +55,11 @@ class MyWindow(BaseWindow):
             self.set_title(self.filepath.get_text())
             self.set_state(analysing=True)
 
-    @guarded
     def EscolheConc(self, event):
-        concpath = self.choose_file("Select Concentration File")
-        if concpath is None:
-            return
+        self.choose_file("Select Concentration File", self.importa)
 
+    @guarded
+    def importa(self, concpath):
         try:
             with open(concpath, 'r') as concfile:
                 rows = [[smp, phi, 0.0]
@@ -180,4 +175,4 @@ class MyWindow(BaseWindow):
 
 
 if __name__ == '__main__':
-    run(MyWindow, APP_NAME)
+    run(MyWindow, APP_ID)

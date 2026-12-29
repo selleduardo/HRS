@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-GTK skeleton shared by HRS.py and Absorcao.py: file picker row, three plots,
+GTK 4 skeleton shared by HRS.py and Absorcao.py: file picker row, three plots,
 sample table and Next / Remove Last / Save buttons.
 """
 
@@ -12,9 +12,18 @@ import numpy as np
 from matplotlib.figure import Figure
 
 import gi
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GLib, Gtk
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gio, GLib, Gtk
+
+
+def pack(box, *widgets, expand=False):
+    """Append `widgets` to `box`; `expand` makes them grow along the box's axis
+    (what pack_start(widget, True, ...) did in GTK 3)."""
+    horizontal = box.get_orientation() == Gtk.Orientation.HORIZONTAL
+    for widget in widgets:
+        if expand:
+            (widget.set_hexpand if horizontal else widget.set_vexpand)(True)
+        box.append(widget)
 
 
 def guarded(method):
@@ -43,18 +52,18 @@ class BaseWindow(Gtk.Window):
     is loaded, set_state(True, True) once it is fitted, and accept() on Next.
     """
 
-    CANVAS = None                         # matplotlib GTK3 canvas class
+    CANVAS = None                         # matplotlib GTK4 canvas class
     TYPES = (str, str, float)             # table column types
     COLUMNS = ("Sample", "Concentration", "Value")
     CONC_LABEL = "Select Concentration File"
     AQV_FILTER = None                     # (name, pattern) of the Browse dialog
     SKIP = False                          # add a Skip button (needs a skip() method)
+    SELECTABLE = True                     # False: table rows cannot be selected
 
     def __init__(self, title):
         Gtk.Window.__init__(self)
 
         self.set_title(title)
-        self.set_border_width(10)
         self.set_default_size(2000, 1000)
 
         self.results = {}   # table row -> (concentration, value, error)
@@ -92,46 +101,50 @@ class BaseWindow(Gtk.Window):
         for i, name in enumerate(self.COLUMNS):
             self.treeview.append_column(
                 Gtk.TreeViewColumn(name, Gtk.CellRendererText(), text=i))
+        if not self.SELECTABLE:
+            self.treeview.get_selection().set_mode(Gtk.SelectionMode.NONE)
 
-        self.bxchose = Gtk.HBox(spacing=6)
-        self.boxgraph = Gtk.HBox(spacing=6)
-        self.boxsubgraph = Gtk.VBox(spacing=6)
-        self.boxV = Gtk.VBox(spacing=6)
-        self.bxbutton = Gtk.HBox(spacing=6)
-        self.bxTodos = Gtk.HBox(spacing=6)
-        self.bxlist = Gtk.VBox(spacing=6)
+        horizontal, vertical = Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL
+        self.bxchose = Gtk.Box(orientation=horizontal, spacing=6)
+        self.boxgraph = Gtk.Box(orientation=horizontal, spacing=6)
+        self.boxsubgraph = Gtk.Box(orientation=vertical, spacing=6)
+        self.boxV = Gtk.Box(orientation=vertical, spacing=6)
+        self.bxbutton = Gtk.Box(orientation=horizontal, spacing=6)
+        self.bxTodos = Gtk.Box(orientation=horizontal, spacing=6)
+        self.bxlist = Gtk.Box(orientation=vertical, spacing=6)
 
         self.fg, self.ax, self.cv1 = self.new_plot()
         self.fg2, self.ax2, self.cv2 = self.new_plot()
         self.fg4, self.ax4, self.cv4 = self.new_plot()
 
-        self.bxbutton.pack_end(self.buttonOK, True, True, 0)
+        # left to right: Remove Last, [Skip], Next
+        pack(self.bxbutton, self.buttonQuit, expand=True)
         if self.SKIP:
-            self.bxbutton.pack_end(self.btSkip, True, True, 0)
-        self.bxbutton.pack_end(self.buttonQuit, True, True, 0)
+            pack(self.bxbutton, self.btSkip, expand=True)
+        pack(self.bxbutton, self.buttonOK, expand=True)
 
-        self.bxchose.pack_start(self.lbEsc, False, True, 0)
-        self.bxchose.pack_start(self.filepath, True, True, 0)
-        self.bxchose.pack_start(self.btBrowse, False, True, 0)
-        self.bxchose.pack_start(self.btFile, False, True, 0)
+        pack(self.bxchose, self.lbEsc)
+        pack(self.bxchose, self.filepath, expand=True)
+        pack(self.bxchose, self.btBrowse, self.btFile)
 
-        self.boxsubgraph.pack_start(self.cv2, True, True, 0)
-        self.boxsubgraph.pack_start(self.cv4, True, True, 0)
+        pack(self.boxsubgraph, self.cv2, self.cv4, expand=True)
 
-        self.boxgraph.pack_start(self.cv1, True, True, 0)
-        self.boxgraph.pack_start(self.boxsubgraph, True, True, 0)
+        pack(self.boxgraph, self.cv1, self.boxsubgraph, expand=True)
 
-        self.boxV.pack_start(self.bxchose, False, True, 0)
-        self.boxV.pack_start(self.boxgraph, True, True, 0)
+        pack(self.boxV, self.bxchose)
+        pack(self.boxV, self.boxgraph, expand=True)
 
-        self.bxlist.pack_start(self.btConcentra, False, True, 0)
-        self.bxlist.pack_start(self.treeview, True, True, 0)
-        self.bxlist.pack_start(self.bxbutton, False, False, 0)
-        self.bxlist.pack_end(self.btSalva, False, True, 0)
+        pack(self.bxlist, self.btConcentra)
+        pack(self.bxlist, self.treeview, expand=True)
+        pack(self.bxlist, self.bxbutton, self.btSalva)
+        self.bxlist.set_margin_start(5)
+        self.bxlist.set_margin_end(5)
 
-        self.bxTodos.pack_start(self.boxV, True, True, 0)
-        self.bxTodos.pack_start(self.bxlist, False, True, 5)
-        self.add(self.bxTodos)
+        pack(self.bxTodos, self.boxV, expand=True)
+        pack(self.bxTodos, self.bxlist)
+        for margin in ('start', 'end', 'top', 'bottom'):    # was set_border_width(10)
+            getattr(self.bxTodos, 'set_margin_' + margin)(10)
+        self.set_child(self.bxTodos)
 
         self.set_state()
 
@@ -201,53 +214,49 @@ class BaseWindow(Gtk.Window):
         self.plot4(np.array(self.quad).reshape(-1, 3))
 
     def alert(self, title, text):
-        dialog = Gtk.MessageDialog(
-            transient_for=self, message_type=Gtk.MessageType.INFO,
-            buttons=Gtk.ButtonsType.OK, text=title)
-        dialog.format_secondary_text(text)
-        dialog.run()
+        """Show a message. Returns at once: GTK 4 dialogs are asynchronous."""
+        Gtk.AlertDialog(message=title, detail=text, buttons=["OK"]).show(self)
 
-        dialog.destroy()
+    def choose_file(self, title, callback, save=False, folder=None,
+                    file_filter=None, name=None):
+        """Open a file dialog and call callback(path) if a file is chosen.
 
-    def choose_file(self, title, action=Gtk.FileChooserAction.OPEN,
-                    folder=None, file_filter=None, name=None):
-        """Run a file dialog and return the chosen path, or None if cancelled.
-
-        file_filter: (name, pattern); name: suggested file name when saving.
+        GTK 4 dialogs are asynchronous, so the code that needs the path goes in
+        `callback` (it should be @guarded). file_filter: (name, pattern);
+        name: suggested file name when saving.
         """
-        save = action == Gtk.FileChooserAction.SAVE
-        dialog = Gtk.FileChooserDialog(title=title, action=action)
-        dialog.add_buttons(
-            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-            Gtk.STOCK_SAVE if save else Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
-        dialog.set_transient_for(self)
+        dialog = Gtk.FileDialog(title=title)
 
         if folder:
-            dialog.set_current_folder(folder)
+            dialog.set_initial_folder(Gio.File.new_for_path(folder))
 
         if file_filter:
             flt = Gtk.FileFilter()
             flt.set_name(file_filter[0])
             flt.add_pattern(file_filter[1])
-            dialog.add_filter(flt)
+            filters = Gio.ListStore.new(Gtk.FileFilter)
+            filters.append(flt)
+            dialog.set_filters(filters)
 
         if save:
-            dialog.set_current_name(name)
-            dialog.set_do_overwrite_confirmation(True)
+            dialog.set_initial_name(name)
 
-        response = dialog.run()
-        path = dialog.get_filename() if response == Gtk.ResponseType.OK else None
-        if response == Gtk.ResponseType.CANCEL:
-            print("Cancel clicked")
+        def done(dialog, result):
+            try:
+                chosen = (dialog.save_finish if save else dialog.open_finish)(result)
+            except GLib.Error as err:
+                if err.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED):
+                    print("Cancel clicked")
+                else:
+                    self.alert("Error", err.message)
+                return
+            callback(chosen.get_path())
 
-        dialog.destroy()
-        return path
+        (dialog.save if save else dialog.open)(self, None, done)
 
     def EscolheAqv(self, event):
-        path = self.choose_file("Selecione o arquivo",
-                                file_filter=self.AQV_FILTER)
-        if path:
-            self.filepath.set_text(path)
+        self.choose_file("Selecione o arquivo", self.filepath.set_text,
+                         file_filter=self.AQV_FILTER)
 
     @guarded
     def removelast(self, event):
@@ -268,22 +277,28 @@ class BaseWindow(Gtk.Window):
                        "Please analyse at least one sample (Next) before saving")
             return
 
-        path = self.choose_file("Save file", Gtk.FileChooserAction.SAVE,
-                                name=self.default_save_name())
-        if path:
-            print('Saving file: ' + path)
-            np.savetxt(path, np.array(self.quad), delimiter='\t')
-            print('Done')
+        self.choose_file("Save file", self.save_to, save=True,
+                         name=self.default_save_name())
+
+    @guarded
+    def save_to(self, path):
+        print('Saving file: ' + path)
+        np.savetxt(path, np.array(self.quad), delimiter='\t')
+        print('Done')
 
 
-def run(window_class, app_name):
-    """Open `window_class` and start the GTK main loop."""
-    # Replaces the deprecated Gtk.Window.set_wmclass(): must run before the
-    # window is created (WM_CLASS on X11, app_id on Wayland)
-    GLib.set_prgname(app_name)
-    Gdk.set_program_class(app_name)
+def run(window_class, app_id):
+    """Open `window_class` and start the GTK main loop. app_id (for example
+    "hrs.HRSAnalysis") names the application; on Wayland it is the window's
+    app_id."""
+    # NON_UNIQUE: a second run opens a second window, as with plain Gtk.Window
+    app = Gtk.Application(application_id=app_id,
+                          flags=Gio.ApplicationFlags.NON_UNIQUE)
 
-    win = window_class()
-    win.connect("delete-event", Gtk.main_quit)
-    win.show_all()
-    Gtk.main()
+    def activate(app):
+        win = window_class()
+        win.set_application(app)
+        win.present()
+
+    app.connect("activate", activate)
+    app.run(None)

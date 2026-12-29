@@ -6,7 +6,7 @@
 HyperRayleigh Scattering Analysis
 """
 
-from matplotlib.backends.backend_gtk3cairo import FigureCanvasGTK3Cairo
+from matplotlib.backends.backend_gtk4cairo import FigureCanvasGTK4Cairo
 from matplotlib.widgets import SpanSelector
 from matplotlib.lines import Line2D
 import numpy as np
@@ -16,11 +16,12 @@ from scipy.optimize import curve_fit
 from common import BaseWindow, guarded, run
 
 APP_NAME = "HRS Analysis"
+APP_ID = "hrs.HRSAnalysis"
 
 
 class MyWindow(BaseWindow):
 
-    CANVAS = FigureCanvasGTK3Cairo
+    CANVAS = FigureCanvasGTK4Cairo
     TYPES = (str, str, float, float)
     COLUMNS = ("Sample", "Concentration", "Quadratic Coef.", "A (532)")
     CONC_LABEL = "Select Concentration/Absorption File"
@@ -89,17 +90,17 @@ class MyWindow(BaseWindow):
 
             self.set_state(analysing=True)
 
-    @guarded
     def EscolheConc(self, event):
-        concfile = self.choose_file("Select Concentration File")
-        if concfile is None:
-            return
+        self.choose_file("Select Concentration File", self.EscolheAbs)
 
-        absfile = self.choose_file("Select Absorption File",
-                                   folder=os.path.dirname(concfile))
-        if absfile is None:
-            return
+    @guarded
+    def EscolheAbs(self, concfile):
+        self.choose_file("Select Absorption File",
+                         lambda absfile: self.importa(concfile, absfile),
+                         folder=os.path.dirname(concfile))
 
+    @guarded
+    def importa(self, concfile, absfile):
         # atleast_1d/2d: a file with a single row would otherwise be 0-d/1-d
         conc = np.atleast_1d(
             np.genfromtxt(concfile, dtype=None, encoding='utf-8'))
@@ -217,4 +218,4 @@ class MyWindow(BaseWindow):
 
 
 if __name__ == '__main__':
-    run(MyWindow, APP_NAME)
+    run(MyWindow, APP_ID)

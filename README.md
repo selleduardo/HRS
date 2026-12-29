@@ -1,6 +1,6 @@
 # HRS
 
-Small GTK3 desktop tools for analysing Hyper-Rayleigh Scattering (HRS) measurements.
+Small GTK 4 desktop tools for analysing Hyper-Rayleigh Scattering (HRS) measurements.
 
 | Script | Purpose |
 |---|---|
@@ -9,13 +9,13 @@ Small GTK3 desktop tools for analysing Hyper-Rayleigh Scattering (HRS) measureme
 
 ## Requirements
 
-Python 3 with PyGObject (GTK 3), numpy, scipy and matplotlib.
-Tested with Python 3.13, matplotlib 3.10, numpy 2.2, scipy 1.15, GTK 3.24.
+Python 3 with PyGObject and GTK 4.10 or newer (the file and message dialogs use `Gtk.FileDialog` / `Gtk.AlertDialog`), numpy, scipy and matplotlib (GTK 4 backends).
+Tested with Python 3.13, matplotlib 3.10, numpy 2.2, scipy 1.15, GTK 4.18.
 
 Debian/Ubuntu:
 
 ```
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-numpy python3-scipy python3-matplotlib
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-numpy python3-scipy python3-matplotlib
 ```
 
 ## Usage
