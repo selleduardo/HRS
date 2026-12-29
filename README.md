@@ -25,6 +25,8 @@ python3 Absorcao.py
 python3 HRS.py
 ```
 
+Both scripts import `common.py` (shared GTK window), so keep the three files in the same folder.
+
 ### Absorcao.py
 
 1. **Select Concentration File**: text file with two columns, `sample concentration`.
