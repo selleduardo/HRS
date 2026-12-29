@@ -32,7 +32,7 @@ Both scripts import `common.py` (shared GTK window), so keep the three files in 
 1. **Select Concentration File**: text file with two columns, `sample concentration`.
 2. **Browse** to a spectrum (wavelength in nm, absorbance; 2 header lines are skipped) and click **Analyse Files**.
 3. Drag on the plot to select a wavelength range with no absorption; a constant baseline is fitted, subtracted, and A(532 nm) is read.
-4. **Next** accepts the sample, **Skip** leaves it out, **Remove Last** undoes the last one.
+4. **Next** accepts the sample, **Skip** leaves it out, **Remove Last** undoes the last accepted one (samples skipped after it come up again). Buttons are only enabled when they apply.
 5. **Save** writes `<sample>.blb` (tab-separated: concentration, A532, error).
 
 ### HRS.py

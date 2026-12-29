@@ -13,7 +13,7 @@ import numpy as np
 import os
 from scipy.optimize import curve_fit
 
-from common import BaseWindow, run
+from common import BaseWindow, guarded, run
 
 APP_NAME = "HRS Analysis"
 
@@ -52,13 +52,8 @@ class MyWindow(BaseWindow):
     def Slope(self, x, a):
         return a*x
 
+    @guarded
     def proximo(self, event):
-        # [:-1]: the last point is left out of the plots and of the fit range
-        self.ax2.errorbar(self.ref[:-1], self.sgn[:-1, 0],
-                          yerr=self.sgn[:-1, 1], fmt='o')
-        self.ax2.plot(self.x, self.y, 'r-', lw=2)
-        self.fg2.canvas.draw()
-
         params = os.path.join(self.foldername, 'Params', self.filename[:-6])
         data = np.column_stack((self.ref, self.sgn[:, 0], self.sgn[:, 1]))
         np.savetxt(params + '.quadratic', data, delimiter='\t')
@@ -67,16 +62,15 @@ class MyWindow(BaseWindow):
             fit.write('%f\t%f\n' % (self.p[0], np.sqrt(self.pcov[0, 0])))
             fit.write('%f\t%f\n' % (self.p[1], np.sqrt(self.pcov[1, 1])))
 
-        self.set_file_controls(True)
+        # [:-1]: the last point is left out of the plots and of the fit range
+        errorbar = self.ax2.errorbar(self.ref[:-1], self.sgn[:-1, 0],
+                                     yerr=self.sgn[:-1, 1], fmt='o')
+        fit_line, = self.ax2.plot(self.x, self.y, 'r-', lw=2)
+        self.fg2.canvas.draw()
 
-        self.liststore[self.listline][2] = self.p[0]
-        self.quad.append((
-            float(self.liststore[self.listline][1]),
-            self.liststore[self.listline][2],
-            np.sqrt(self.pcov[0, 0])))
+        self.accept(self.p[0], np.sqrt(self.pcov[0, 0]), [errorbar, fit_line])
 
-        self.listline += 1
-
+    @guarded
     def seleciona(self, event):
         path = self.filepath.get_text()
 
@@ -84,17 +78,18 @@ class MyWindow(BaseWindow):
             self.alert("Empy filepath", "Please select a file to analyse")
 
         else:
+            self.plota()    # raises if the files cannot be read: nothing is locked
+
             self.set_title(path)
 
             self.filename = os.path.basename(path)
             self.foldername = os.path.dirname(path)
 
-            self.set_file_controls(False)
-
             os.makedirs(os.path.join(self.foldername, 'Params'), exist_ok=True)
 
-            self.plota()
+            self.set_state(analysing=True)
 
+    @guarded
     def EscolheConc(self, event):
         concfile = self.choose_file("Select Concentration File")
         if concfile is None:
@@ -105,57 +100,31 @@ class MyWindow(BaseWindow):
         if absfile is None:
             return
 
-        self.liststore.clear()
-        self.btFile.set_sensitive(True)
-        self.quad = []
-        self.listline = 0
-
         # atleast_1d/2d: a file with a single row would otherwise be 0-d/1-d
         conc = np.atleast_1d(
             np.genfromtxt(concfile, dtype=None, encoding='utf-8'))
         absorb = np.atleast_2d(np.genfromtxt(absfile, dtype=float))
 
-        if len(conc) == len(absorb):
-            for (smp, phi), a532 in zip(conc, absorb[:, 1]):
-                self.A532 = a532
-
-                self.liststore.append([str(smp), str(phi), 0.0, self.A532])
-
-        else:
+        if len(conc) != len(absorb):
             self.alert("Unable to import files",
                        "Please check if concentration and absorption files have the same number of rows")
+            return
 
-    def onselect(self, xmin, xmax):
-        imin = np.searchsorted(self.ref[:-1], xmin)
-        imax = np.searchsorted(self.ref[:-1], xmax)
+        self.A532 = absorb[-1, 1]    # quirk kept: the last row's A532 is used for all samples
+        self.load_table([[str(smp), str(phi), 0.0, a532]
+                         for (smp, phi), a532 in zip(conc, absorb[:, 1])])
 
-        # weighted fit (disabled): add sigma=self.sgn[imin:imax, 1], absolute_sigma=True
-        self.p, self.pcov = curve_fit(
-            self.Parabola, self.ref[imin:imax], self.sgn[imin:imax, 0])
+    def plot4(self, data):
+        """Plot the accepted (concentration, coefficient) points and a line
+        through the origin fitted to them."""
+        if len(data):
+            lim = max(data[:, 0])*1.1
+            x4 = np.arange(0, lim, lim/15)
+            p4, _ = curve_fit(self.Slope, data[:, 0], data[:, 1])
+            self.l4.set_data(x4, self.Slope(x4, *p4))
+        else:
+            self.l4.set_data([], [])
 
-        self.x = np.arange(0, 1.05*max(self.ref), max(self.ref)/11.0)
-        self.y = self.Parabola(self.x, *self.p)
-
-        self.line.set_data(self.x, self.y)
-        self.fg.canvas.draw()
-
-        self.line4.set_data([], [])
-        self.l4.set_data([], [])
-
-        self.fg4.canvas.draw()
-
-        data = np.array(self.quad + [(
-            float(self.liststore[self.listline][1]),
-            self.p[0],
-            np.sqrt(self.pcov[0, 0]))])
-
-        print(data)
-
-        lim = max(data[:, 0])*1.1
-        x4 = np.arange(0, lim, lim/15)
-        p4, _ = curve_fit(self.Slope, data[:, 0], data[:, 1])
-
-        self.l4.set_data(x4, self.Slope(x4, *p4))
         self.line4.set_data(data[:, 0], data[:, 1])
 
         self.ax4.relim()  # recompute the ax.dataLim
@@ -163,19 +132,43 @@ class MyWindow(BaseWindow):
 
         self.fg4.canvas.draw()
 
+    @guarded
+    def onselect(self, xmin, xmax):
+        if not self.analysing:    # the selector stays active after Next/Skip
+            return
+
+        imin = np.searchsorted(self.ref[:-1], xmin)
+        imax = np.searchsorted(self.ref[:-1], xmax)
+
+        if imax - imin < 3:
+            self.alert("Too few points",
+                       "Select at least 3 points to fit the parabola")
+            return
+
+        # weighted fit (disabled): add sigma=self.sgn[imin:imax, 1], absolute_sigma=True
+        p, pcov = curve_fit(
+            self.Parabola, self.ref[imin:imax], self.sgn[imin:imax, 0])
+
+        data = np.array(self.quad + [(
+            float(self.liststore[self.listline][1]),
+            p[0],
+            np.sqrt(pcov[0, 0]))])
+
+        print(data)
+
+        self.plot4(data)
+
+        self.p, self.pcov = p, pcov
+        self.x = np.arange(0, 1.05*max(self.ref), max(self.ref)/11.0)
+        self.y = self.Parabola(self.x, *self.p)
+
+        self.line.set_data(self.x, self.y)
+        self.fg.canvas.draw()
+
+        self.set_state(analysing=True, fitted=True)
+
     def plota(self):
         print('Analising sample: %s' % self.filepath.get_text())
-
-        self.ax.cla()
-        self.ax.set_title('HRS Signal')
-        self.ax.set_xlabel(r'$I(\omega)$')
-        self.ax.set_ylabel(r'$I(2\omega)$')
-
-        self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
-
-        self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
-                                 useblit=False, props=dict(
-                                     alpha=0.7, facecolor='#aec7e8'))
 
         path = self.filepath.get_text()
         signal = np.genfromtxt(path, skip_footer=21)
@@ -198,6 +191,17 @@ class MyWindow(BaseWindow):
         self.ref = ref_temp[ipeak:][::-1] - medref
 
         self.sgn[:, 0] = (2*self.sgn[:, 0])/(10**(-self.A532*0.5) + 10**(-self.A532*1.5))
+
+        self.ax.cla()
+        self.ax.set_title('HRS Signal')
+        self.ax.set_xlabel(r'$I(\omega)$')
+        self.ax.set_ylabel(r'$I(2\omega)$')
+
+        self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
+
+        self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
+                                 useblit=False, props=dict(
+                                     alpha=0.7, facecolor='#aec7e8'))
 
         self.ax.errorbar(self.ref[:-1], self.sgn[:-1, 0],
                          yerr=self.sgn[:-1, 1], fmt='ok-')

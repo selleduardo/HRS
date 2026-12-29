@@ -5,6 +5,9 @@ GTK skeleton shared by HRS.py and Absorcao.py: file picker row, three plots,
 sample table and Next / Remove Last / Save buttons.
 """
 
+import functools
+import traceback
+
 import numpy as np
 from matplotlib.figure import Figure
 
@@ -14,13 +17,30 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GLib, Gtk
 
 
+def guarded(method):
+    """Decorator for GTK handlers. GTK only prints exceptions raised in a handler
+    to the terminal, so show them in an alert instead."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except Exception as exc:
+            traceback.print_exc()
+            self.alert("Error", "%s: %s" % (type(exc).__name__, exc))
+    return wrapper
+
+
 class BaseWindow(Gtk.Window):
     """Subclasses set the class attributes below, call BaseWindow.__init__() and
-    then configure the axes (self.ax, self.ax2, self.ax4). They must also define
-    seleciona(), proximo(), EscolheConc() and default_save_name().
+    then configure the axes (self.ax, self.ax2, self.ax4) and the lines
+    self.line2 and self.line4. They must also define seleciona(), proximo(),
+    EscolheConc(), plot4(data) and default_save_name().
 
-    State shared with the subclasses: self.quad (accepted samples as
-    (concentration, value, error)) and self.listline (current table row).
+    State (see set_state): self.listline is the current table row, self.analysing
+    and self.fitted say how far the current sample got, and self.results holds
+    the accepted samples by table row (self.quad lists them in table order).
+    Subclasses call load_table() to fill the table, set_state(True) once a sample
+    is loaded, set_state(True, True) once it is fitted, and accept() on Next.
     """
 
     CANVAS = None                         # matplotlib GTK3 canvas class
@@ -37,7 +57,8 @@ class BaseWindow(Gtk.Window):
         self.set_border_width(10)
         self.set_default_size(2000, 1000)
 
-        self.quad = []
+        self.results = {}   # table row -> (concentration, value, error)
+        self.plotted = {}   # table row -> artists added to plot 2
         self.listline = 0
 
         self.lbEsc = Gtk.Label(label="Select file:")
@@ -48,7 +69,6 @@ class BaseWindow(Gtk.Window):
         self.btBrowse.connect("clicked", self.EscolheAqv)
 
         self.btFile = Gtk.Button(label="Analyse Files")
-        self.btFile.set_sensitive(False)
         self.btFile.connect("clicked", self.seleciona)
 
         self.buttonOK = Gtk.Button(label="     Next    ")
@@ -113,15 +133,72 @@ class BaseWindow(Gtk.Window):
         self.bxTodos.pack_start(self.bxlist, False, True, 5)
         self.add(self.bxTodos)
 
+        self.set_state()
+
     def new_plot(self):
         """Return (figure, axes, canvas) for one plot area."""
         fig = Figure()
         return fig, fig.add_subplot(111), self.CANVAS(fig)
 
-    def set_file_controls(self, sensitive):
-        """Enable/disable the file picker row (locked while a sample is analysed)."""
-        for widget in (self.filepath, self.lbEsc, self.btBrowse, self.btFile):
-            widget.set_sensitive(sensitive)
+    @property
+    def quad(self):
+        """Accepted samples as (concentration, value, error), in table order."""
+        return [self.results[row] for row in sorted(self.results)]
+
+    def set_state(self, analysing=False, fitted=False):
+        """Record the state and enable only the controls that make sense in it.
+
+        analysing: a sample file is loaded and not yet accepted or skipped;
+        fitted: that sample has a fit, so it can be accepted (Next).
+        """
+        self.analysing, self.fitted = analysing, fitted
+        pending = self.listline < len(self.liststore)   # table rows left to do
+
+        for widget in (self.filepath, self.lbEsc, self.btBrowse):
+            widget.set_sensitive(not analysing)
+        self.btFile.set_sensitive(pending and not analysing)
+        self.buttonOK.set_sensitive(fitted)
+        self.buttonQuit.set_sensitive(bool(self.results))
+        if self.SKIP:
+            self.btSkip.set_sensitive(pending)
+
+    def load_table(self, rows):
+        """Replace the sample table (one list per sample) and start a new series."""
+        for row in list(self.results):
+            self.forget(row)
+        self.liststore.clear()
+        for row in rows:
+            self.liststore.append(row)
+        self.listline = 0
+
+        self.set_state()
+        self.redraw_results()
+
+    def accept(self, value, error, artists):
+        """Store the result of the current sample (`artists`: what it added to
+        plot 2) and move on to the next table row."""
+        row = self.liststore[self.listline]
+        row[2] = value
+        self.results[self.listline] = (float(row[1]), row[2], error)
+        self.plotted[self.listline] = artists
+        self.listline += 1
+
+        self.set_state()
+
+    def forget(self, row):
+        """Drop the accepted result of table row `row`."""
+        del self.results[row]
+        for artist in self.plotted.pop(row, []):
+            artist.remove()
+        self.liststore[row][2] = 0.0
+
+    def redraw_results(self):
+        """Redraw plots 2 and 4 from the accepted samples only."""
+        self.line2.set_data([], [])   # preview of a sample that is no longer current
+        self.ax2.relim()
+        self.ax2.autoscale_view()
+        self.fg2.canvas.draw()
+        self.plot4(np.array(self.quad).reshape(-1, 3))
 
     def alert(self, title, text):
         dialog = Gtk.MessageDialog(
@@ -172,16 +249,19 @@ class BaseWindow(Gtk.Window):
         if path:
             self.filepath.set_text(path)
 
+    @guarded
     def removelast(self, event):
-        if not self.quad:
+        if not self.results:
             return
 
-        self.quad.pop()
-        self.listline -= 1
-        self.liststore[self.listline][2] = 0.0
+        # Back to the last accepted sample (rows skipped after it come up again)
+        self.listline = max(self.results)
+        self.forget(self.listline)
 
-        self.set_file_controls(True)
+        self.set_state()
+        self.redraw_results()
 
+    @guarded
     def Salva(self, event):
         if not self.quad:
             self.alert("Nothing to save",

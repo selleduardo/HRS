@@ -11,7 +11,7 @@ from matplotlib.widgets import SpanSelector
 import numpy as np
 from scipy.optimize import curve_fit
 
-from common import BaseWindow, run
+from common import BaseWindow, guarded, run
 from gi.repository import Gtk
 
 APP_NAME = "Linear Absorption Analysis"
@@ -43,96 +43,98 @@ class MyWindow(BaseWindow):
         self.ax4.set_title('Beer-Lambert Law')
         self.line4, = self.ax4.plot([], [], 'ok')
 
+    @guarded
     def proximo(self, event):
-
-        self.ax2.plot(self.spect[:, 0], self.corrspect)
+        line, = self.ax2.plot(self.spect[:, 0], self.corrspect)
         self.fg2.canvas.draw()
 
-        self.set_file_controls(True)
+        self.accept(self.a532, np.sqrt(self.pcov[0, 0]), [line])
 
-        self.liststore[self.listline][2] = self.a532
-        self.quad.append((
-            float(self.liststore[self.listline][1]),
-            self.liststore[self.listline][2],
-            np.sqrt(self.pcov[0, 0])))
-
-        self.listline += 1
-
+    @guarded
     def seleciona(self, event):
         if self.filepath.get_text() == "":
             self.alert("Empy filepath", "Please select a file to analyse")
         else:
+            self.plota()    # raises if the file cannot be read: nothing is locked
             self.set_title(self.filepath.get_text())
-            self.set_file_controls(False)
-            self.ax.cla()
-            self.plota()
+            self.set_state(analysing=True)
 
+    @guarded
     def EscolheConc(self, event):
         concpath = self.choose_file("Select Concentration File")
         if concpath is None:
             return
 
-        self.liststore.clear()
-        self.btFile.set_sensitive(True)
-        self.quad = []
-        self.listline = 0
+        try:
+            with open(concpath, 'r') as concfile:
+                rows = [[smp, phi, 0.0]
+                        for smp, phi in (line.split() for line in concfile
+                                         if line.strip())]
+        except ValueError:
+            self.alert("Unable to import file",
+                       "Please check if the file has two columns: sample, concentration")
+            return
 
-        with open(concpath, 'r') as concfile:
-            try:
-                for line in concfile:
-                    smp, phi = line.split()
-                    self.liststore.append([smp, phi, 0.0])
-            except ValueError:
-                self.alert("Unable to import file",
-                           "Please check if the file has two columns: sample, concentration")
+        self.load_table(rows)
 
+    def plot4(self, data):
+        self.line4.set_data(data[:, 0], data[:, 1])
+
+        # recompute the ax.dataLim
+        self.ax4.relim()
+        # update ax.viewLim using the new dataLim
+        self.ax4.autoscale_view()
+
+        self.fg4.canvas.draw()
+
+    @guarded
     def onselect(self, xmin, xmax):
+        if not self.analysing:    # the selector stays active after Next/Skip
+            return
+
         imin = np.searchsorted(self.spect[:, 0], xmin)
         imax = np.searchsorted(self.spect[:, 0], xmax)
 
+        if imax - imin < 2:
+            self.alert("Too few points",
+                       "Select at least 2 points to fit the baseline")
+            return
+
         i532 = np.searchsorted(self.spect[:, 0], 532)
 
-        try:
-            p, self.pcov = curve_fit(
-                self.Baseline,
-                self.spect[imin:imax, 0],
-                self.spect[imin:imax, 1])
+        p, pcov = curve_fit(
+            self.Baseline,
+            self.spect[imin:imax, 0],
+            self.spect[imin:imax, 1])
 
-            x = np.arange(300, 1100, 10)
+        corrspect = self.spect[:, 1] - self.Baseline(self.spect[:, 0], *p)
+        a532 = corrspect[i532]    # IndexError if the spectrum stops before 532 nm
 
-            self.line.set_data(x, self.Baseline(x, *p))
-            self.fg.canvas.draw()
+        data = np.array(self.quad + [(
+            float(self.liststore[self.listline][1]),
+            a532, np.sqrt(pcov[0, 0]))])
 
-            self.corrspect = self.spect[:, 1] - self.Baseline(self.spect[:, 0],
-                                                              *p)
-            self.a532 = self.corrspect[i532]
+        print(data)
 
-            self.plotaax2()
+        self.pcov, self.corrspect, self.a532 = pcov, corrspect, a532
 
-            self.line4.set_data([], [])
-            self.fg4.canvas.draw()
+        x = np.arange(300, 1100, 10)
 
-            data = np.array(self.quad + [(
-                float(self.liststore[self.listline][1]),
-                self.a532, np.sqrt(self.pcov[0, 0]))])
+        self.line.set_data(x, self.Baseline(x, *p))
+        self.fg.canvas.draw()
 
-            print(data)
+        self.plotaax2()
+        self.plot4(data)
 
-            self.line4.set_data(data[:, 0], data[:, 1])
-
-            # recompute the ax.dataLim
-            self.ax4.relim()
-            # update ax.viewLim using the new dataLim
-            self.ax4.autoscale_view()
-
-            self.fg4.canvas.draw()
-
-        except (ValueError, TypeError, RuntimeError, IndexError):
-            print('intervalo')
+        self.set_state(analysing=True, fitted=True)
 
     def plota(self):
         print('Analising sample: %s' % self.filepath.get_text())
 
+        # read first: if the file is unreadable the previous sample stays untouched
+        self.spect = np.genfromtxt(self.filepath.get_text(), skip_header=2)
+
+        self.ax.cla()
         self.ax.set_title('Absorption Spectrum')
         self.ax.set_xlabel(r'$\lambda$ (nm)')
         self.ax.set_ylabel('A (O.D)')
@@ -144,8 +146,6 @@ class MyWindow(BaseWindow):
         self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
                                  useblit=False, props=dict(
                                      alpha=0.7, facecolor='#aec7e8'))
-
-        self.spect = np.genfromtxt(self.filepath.get_text(), skip_header=2)
 
         self.ax.plot(self.spect[:, 0], self.spect[:, 1], '-', alpha=0.85)
 
@@ -169,8 +169,10 @@ class MyWindow(BaseWindow):
     def default_save_name(self):
         return self.filepath.get_text().split('/')[-1].split('_')[0] + '.blb'
 
+    @guarded
     def skip(self, event):
         self.listline += 1
+        self.set_state()
 
     def Baseline(self, x, a):
         # array (not scalar): newer matplotlib rejects a scalar in set_data
