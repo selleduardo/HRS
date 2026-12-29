@@ -1,1 +1,42 @@
 # HRS
+
+Small GTK3 desktop tools for analysing Hyper-Rayleigh Scattering (HRS) measurements.
+
+| Script | Purpose |
+|---|---|
+| `Absorcao.py` | Linear absorption analysis: baseline-corrects spectra, reads A(532 nm) and checks Beer-Lambert (A vs. concentration). |
+| `HRS.py` | HRS analysis: fits the quadratic HRS signal I(2ω) vs. I(ω) per sample and extracts the quadratic coefficient vs. concentration. |
+
+## Requirements
+
+Python 3 with PyGObject (GTK 3), numpy, scipy and matplotlib.
+Tested with Python 3.13, matplotlib 3.10, numpy 2.2, scipy 1.15, GTK 3.24.
+
+Debian/Ubuntu:
+
+```
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-numpy python3-scipy python3-matplotlib
+```
+
+## Usage
+
+```
+python3 Absorcao.py
+python3 HRS.py
+```
+
+### Absorcao.py
+
+1. **Select Concentration File**: text file with two columns, `sample concentration`.
+2. **Browse** to a spectrum (wavelength in nm, absorbance; 2 header lines are skipped) and click **Analyse Files**.
+3. Drag on the plot to select a wavelength range with no absorption; a constant baseline is fitted, subtracted, and A(532 nm) is read.
+4. **Next** accepts the sample, **Skip** leaves it out, **Remove Last** undoes the last one.
+5. **Save** writes `<sample>.blb` (tab-separated: concentration, A532, error).
+
+### HRS.py
+
+1. **Select Concentration/Absorption File**: first the concentration file (`sample concentration`), then the absorption file (A532 in the 2nd column; the `.blb` from `Absorcao.py` has this layout). Both must have the same number of rows.
+2. **Browse** to a signal file named `<name>_s.dat`; the reference file `<name>_r.dat` must be in the same folder. Columns are repeated acquisitions (averaged); the last 21 lines of the signal file (22 of the reference file) are ignored. Click **Analyse Files**.
+3. Drag on the plot to select the fit range. `a·x² + b` is fitted to I(2ω) vs. I(ω); the quadratic coefficient is plotted against concentration with a linear fit through the origin.
+4. **Next** accepts the sample (writes `Params/<name>.quadratic` and `Params/<name>.fit` next to the data), **Remove Last** undoes it.
+5. **Save** writes `<sample>.HRS` (tab-separated: concentration, quadratic coefficient, error).
