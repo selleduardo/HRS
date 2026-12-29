@@ -16,7 +16,9 @@ from scipy.optimize import curve_fit
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk
+from gi.repository import Gdk, GLib, Gtk
+
+APP_NAME = "HRS Analysis"
 
 
 class MyWindow(Gtk.Window):
@@ -24,8 +26,7 @@ class MyWindow(Gtk.Window):
     def __init__(self):
         Gtk.Window.__init__(self)
 
-        self.set_title("HRS Analysis")
-        self.set_wmclass("HRS Analysis", "HRS Analysis")
+        self.set_title(APP_NAME)
 
         self.set_border_width(10)
         self.set_default_size(2000, 1000)
@@ -217,9 +218,10 @@ class MyWindow(Gtk.Window):
 
     def EscolheAqv(self, event):
         dialog = Gtk.FileChooserDialog(
-            "Selecione o arquivo", None, Gtk.FileChooserAction.OPEN, (
-                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                Gtk.STOCK_OPEN, Gtk.ResponseType.OK))
+            title="Selecione o arquivo", action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
         dialog.set_transient_for(self)
 
         filter_any = Gtk.FileFilter()
@@ -237,9 +239,10 @@ class MyWindow(Gtk.Window):
 
     def EscolheConc(self, event):
         dialog = Gtk.FileChooserDialog(
-            "Select Concentration File", None, Gtk.FileChooserAction.OPEN, (
-                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                Gtk.STOCK_OPEN, Gtk.ResponseType.OK))
+            title="Select Concentration File", action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
 
         dialog.set_transient_for(self)
         response = dialog.run()
@@ -254,9 +257,10 @@ class MyWindow(Gtk.Window):
         dialog.destroy()
 
         dialog2 = Gtk.FileChooserDialog(
-            "Select Absorption File", None, Gtk.FileChooserAction.OPEN, (
-                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                Gtk.STOCK_OPEN, Gtk.ResponseType.OK))
+            title="Select Absorption File", action=Gtk.FileChooserAction.OPEN)
+        dialog2.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
 
         dialog2.set_transient_for(self)
         dialog2.set_current_folder(self.concpath)
@@ -401,8 +405,9 @@ class MyWindow(Gtk.Window):
         self.fg.canvas.draw()
 
     def alertempty(self):
-        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
-                                   Gtk.ButtonsType.OK, "Empy filepath")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK, text="Empy filepath")
         dialog.format_secondary_text(
             "Please select a file to analyse")
         dialog.run()
@@ -410,9 +415,9 @@ class MyWindow(Gtk.Window):
         dialog.destroy()
 
     def alertconc(self):
-        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
-                                   Gtk.ButtonsType.OK,
-                                   "Unable to import file")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK, text="Unable to import file")
         dialog.format_secondary_text(
             "Please check if the concentration file has columns: (sample, concentration) and absorbption file (sample, A532nm)")
         dialog.run()
@@ -420,9 +425,9 @@ class MyWindow(Gtk.Window):
         dialog.destroy()
 
     def alertconcabs(self):
-        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
-                                   Gtk.ButtonsType.OK,
-                                   "Unable to import files")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK, text="Unable to import files")
         dialog.format_secondary_text(
             "Please check if concentration and absorption files have the same number of rows")
         dialog.run()
@@ -430,8 +435,9 @@ class MyWindow(Gtk.Window):
         dialog.destroy()
 
     def alertnodata(self):
-        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
-                                   Gtk.ButtonsType.OK, "Nothing to save")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK, text="Nothing to save")
         dialog.format_secondary_text(
             "Please analyse at least one sample (Next) before saving")
         dialog.run()
@@ -447,9 +453,10 @@ class MyWindow(Gtk.Window):
         self.samplename = self.filename.split('_')[0]
 
         dialog = Gtk.FileChooserDialog(
-            "Save file", None, Gtk.FileChooserAction.SAVE, (
-                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                Gtk.STOCK_SAVE, Gtk.ResponseType.OK))
+            title="Save file", action=Gtk.FileChooserAction.SAVE)
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_SAVE, Gtk.ResponseType.OK)
 
         dialog.set_transient_for(self)
         dialog.set_current_name(self.samplename + '.HRS')
@@ -469,6 +476,11 @@ class MyWindow(Gtk.Window):
 
 
 def main():
+    # Replaces the deprecated Gtk.Window.set_wmclass(): must run before the
+    # window is created (WM_CLASS on X11, app_id on Wayland)
+    GLib.set_prgname(APP_NAME)
+    Gdk.set_program_class(APP_NAME)
+
     win = MyWindow()
     win.connect("delete-event", Gtk.main_quit)
     win.show_all()
