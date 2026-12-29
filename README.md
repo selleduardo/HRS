@@ -27,11 +27,13 @@ python3 HRS.py
 
 Both scripts import `common.py` (shared GTK window), so keep the three files in the same folder.
 
+The status line at the bottom says what to do next. The table shows each sample's status (the current one in bold). The fit results are in the plot titles. The toolbar above the left plot zooms, pans and saves it (switch zoom/pan off again before dragging a fit range). Keys: `Enter` in the file field analyses it, `Ctrl+Enter` Next, `Ctrl+Z` Remove Last, `Ctrl+S` Save, `Ctrl+O` Browse.
+
 ### Absorcao.py
 
 1. **Select Concentration File**: text file with two columns, `sample concentration`.
 2. **Browse** to a spectrum (wavelength in nm, absorbance; 2 header lines are skipped) and click **Analyse Files**.
-3. Drag on the plot to select a wavelength range with no absorption; a constant baseline is fitted, subtracted, and A(532 nm) is read.
+3. Drag on the plot to select a wavelength range with no absorption; a constant baseline is fitted, subtracted, and A(532 nm) is read. A(532 nm) is plotted against concentration with a line through the origin (Beer-Lambert) and its slope.
 4. **Next** accepts the sample, **Skip** leaves it out, **Remove Last** undoes the last accepted one (samples skipped after it come up again). Buttons are only enabled when they apply.
 5. **Save** writes `<sample>.blb` (tab-separated: concentration, A532, error).
 

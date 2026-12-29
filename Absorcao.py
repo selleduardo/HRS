@@ -11,37 +11,59 @@ from matplotlib.widgets import SpanSelector
 import numpy as np
 from scipy.optimize import curve_fit
 
-from common import BaseWindow, guarded, run
+from common import BaseWindow, guarded, run, value_error
 
 APP_NAME = "Linear Absorption Analysis"
 APP_ID = "hrs.LinearAbsorption"
+
+XMIN, XMAX = 350, 950    # wavelength range shown in plots 1 and 2 (nm)
+
+
+def fit_ylim(ax, xmin, xmax):
+    """Set the y limits to the data inside [xmin, xmax]. A fixed range would hide
+    small absorbances, and the large UV values outside the range would
+    squash them."""
+    values = []
+    for line in ax.lines:
+        x, y = (np.asarray(v) for v in line.get_data())
+        inside = (x >= xmin) & (x <= xmax)
+        if inside.any():
+            values.append(y[inside])
+    if values:
+        values = np.concatenate(values)
+        pad = 0.05*(values.max() - values.min()) or 0.1
+        ax.set_ylim(values.min() - pad, values.max() + pad)
 
 
 class MyWindow(BaseWindow):
 
     CANVAS = FigureCanvasGTK4Agg
     COLUMNS = ("Sample", "Concentration", "Abs (532)")
+    FORMATS = {2: '%.4f'}
     SKIP = True
     SELECTABLE = False
+    TITLE1 = "Absorption Spectrum"
+    TITLE2 = "Accepted spectra"
+    TITLE4 = "Beer-Lambert law"
+    HINT_RANGE = ("drag on the left plot to select a range without absorption "
+                  "(it sets the baseline)")
 
     def __init__(self):
         BaseWindow.__init__(self, APP_NAME)
 
-        self.ax.set_title('Absorption Spectrum')
         self.ax.set_xlabel(r'$\lambda$ (nm)')
         self.ax.set_ylabel('A (O.D)')
 
-        self.ax2.set_title('Absorption Todas')
         self.ax2.set_xlabel(r'$\lambda$ (nm)')
         self.ax2.set_ylabel('A (O.D)')
         self.line2, = self.ax2.plot([], [])
 
-        self.ax4.set_title('Beer-Lambert Law')
-        self.line4, = self.ax4.plot([], [], 'ok')
+        self.ax4.set_ylabel('A (532 nm)')
 
     @guarded
     def proximo(self, event):
-        line, = self.ax2.plot(self.spect[:, 0], self.corrspect)
+        line, = self.ax2.plot(self.spect[:, 0], self.corrspect,
+                              label=self.sample_name())
         self.fg2.canvas.draw()
 
         self.accept(self.a532, np.sqrt(self.pcov[0, 0]), [line])
@@ -71,16 +93,6 @@ class MyWindow(BaseWindow):
             return
 
         self.load_table(rows)
-
-    def plot4(self, data):
-        self.line4.set_data(data[:, 0], data[:, 1])
-
-        # recompute the ax.dataLim
-        self.ax4.relim()
-        # update ax.viewLim using the new dataLim
-        self.ax4.autoscale_view()
-
-        self.fg4.canvas.draw()
 
     @guarded
     def onselect(self, xmin, xmax):
@@ -116,6 +128,8 @@ class MyWindow(BaseWindow):
         x = np.arange(300, 1100, 10)
 
         self.line.set_data(x, self.Baseline(x, *p))
+        self.ax.set_title('%s\nbaseline = %s   A(532) = %.4f' % (
+            self.TITLE1, value_error(p[0], np.sqrt(pcov[0, 0])), a532))
         self.fg.canvas.draw()
 
         self.plotaax2()
@@ -130,13 +144,12 @@ class MyWindow(BaseWindow):
         self.spect = np.genfromtxt(self.filepath.get_text(), skip_header=2)
 
         self.ax.cla()
-        self.ax.set_title('Absorption Spectrum')
+        self.ax.set_title(self.TITLE1)
         self.ax.set_xlabel(r'$\lambda$ (nm)')
         self.ax.set_ylabel('A (O.D)')
-        self.ax.set_xlim(350, 950)
-        self.ax.set_ylim(-0.1, 3)
+        self.ax.set_xlim(XMIN, XMAX)
 
-        self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
+        self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='y')
 
         self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
                                  useblit=False, props=dict(
@@ -148,18 +161,19 @@ class MyWindow(BaseWindow):
                                   lw=2, zorder=9)
 
         self.line.set_data([], [])
-        # recompute the ax.dataLim
-        self.ax.relim()
-        # update ax.viewLim using the new dataLim
-        self.ax.autoscale_view()
+        fit_ylim(self.ax, XMIN, XMAX)
 
+        self.toolbar.update()    # zoom history of the previous sample
         self.fg.canvas.draw()
 
     def plotaax2(self):
         self.line2.set_data(self.spect[:, 0], self.corrspect)
-        self.ax2.set_xlim(350, 950)
-        self.ax2.set_ylim(-0.1, 3)
+        self.rescale_plot2()
         self.fg2.canvas.draw()
+
+    def rescale_plot2(self):
+        self.ax2.set_xlim(XMIN, XMAX)
+        fit_ylim(self.ax2, XMIN, XMAX)
 
     def default_save_name(self):
         return self.filepath.get_text().split('/')[-1].split('_')[0] + '.blb'

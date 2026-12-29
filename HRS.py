@@ -8,12 +8,11 @@ HyperRayleigh Scattering Analysis
 
 from matplotlib.backends.backend_gtk4cairo import FigureCanvasGTK4Cairo
 from matplotlib.widgets import SpanSelector
-from matplotlib.lines import Line2D
 import numpy as np
 import os
 from scipy.optimize import curve_fit
 
-from common import BaseWindow, guarded, run
+from common import BaseWindow, guarded, run, value_error
 
 APP_NAME = "HRS Analysis"
 APP_ID = "hrs.HRSAnalysis"
@@ -24,13 +23,15 @@ class MyWindow(BaseWindow):
     CANVAS = FigureCanvasGTK4Cairo
     TYPES = (str, str, float, float)
     COLUMNS = ("Sample", "Concentration", "Quadratic Coef.", "A (532)")
+    FORMATS = {2: '%.3e', 3: '%.4f'}
     CONC_LABEL = "Select Concentration/Absorption File"
     AQV_FILTER = ("Signal files", "*s.dat")
+    TITLE1 = "HRS Signal"
+    TITLE4 = "Quadratic coefficient vs concentration"
 
     def __init__(self):
         BaseWindow.__init__(self, APP_NAME)
 
-        self.ax.set_title('HRS Signal')
         self.ax.set_xlabel(r'$I(\omega)$')
         self.ax.set_ylabel(r'$I(2\omega)$')
 
@@ -41,17 +42,10 @@ class MyWindow(BaseWindow):
         self.line2, = self.ax2.plot([], [], 'o')
         self.ax2.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
 
-        self.ax4.set_xlabel('Concentration')
         self.ax4.set_ylabel(r'$I(2\omega)/I^2(\omega)$')
-        self.line4, = self.ax4.plot([], [], 'ok')
-        self.l4 = Line2D([], [], color='red', linewidth=1.5)
-        self.ax4.add_line(self.l4)
 
     def Parabola(self, x, a, b):
         return a*x**2 + b
-
-    def Slope(self, x, a):
-        return a*x
 
     @guarded
     def proximo(self, event):
@@ -65,7 +59,8 @@ class MyWindow(BaseWindow):
 
         # [:-1]: the last point is left out of the plots and of the fit range
         errorbar = self.ax2.errorbar(self.ref[:-1], self.sgn[:-1, 0],
-                                     yerr=self.sgn[:-1, 1], fmt='o')
+                                     yerr=self.sgn[:-1, 1], fmt='o',
+                                     label=self.sample_name())
         fit_line, = self.ax2.plot(self.x, self.y, 'r-', lw=2)
         self.fg2.canvas.draw()
 
@@ -115,24 +110,6 @@ class MyWindow(BaseWindow):
         self.load_table([[str(smp), str(phi), 0.0, a532]
                          for (smp, phi), a532 in zip(conc, absorb[:, 1])])
 
-    def plot4(self, data):
-        """Plot the accepted (concentration, coefficient) points and a line
-        through the origin fitted to them."""
-        if len(data):
-            lim = max(data[:, 0])*1.1
-            x4 = np.arange(0, lim, lim/15)
-            p4, _ = curve_fit(self.Slope, data[:, 0], data[:, 1])
-            self.l4.set_data(x4, self.Slope(x4, *p4))
-        else:
-            self.l4.set_data([], [])
-
-        self.line4.set_data(data[:, 0], data[:, 1])
-
-        self.ax4.relim()  # recompute the ax.dataLim
-        self.ax4.autoscale_view()  # update ax4 lim
-
-        self.fg4.canvas.draw()
-
     @guarded
     def onselect(self, xmin, xmax):
         if not self.analysing:    # the selector stays active after Next/Skip
@@ -164,6 +141,9 @@ class MyWindow(BaseWindow):
         self.y = self.Parabola(self.x, *self.p)
 
         self.line.set_data(self.x, self.y)
+        perr = np.sqrt(np.diag(pcov))
+        self.ax.set_title('%s\na = %s   b = %s' % (
+            self.TITLE1, value_error(p[0], perr[0]), value_error(p[1], perr[1])))
         self.fg.canvas.draw()
 
         self.set_state(analysing=True, fitted=True)
@@ -194,7 +174,7 @@ class MyWindow(BaseWindow):
         self.sgn[:, 0] = (2*self.sgn[:, 0])/(10**(-self.A532*0.5) + 10**(-self.A532*1.5))
 
         self.ax.cla()
-        self.ax.set_title('HRS Signal')
+        self.ax.set_title(self.TITLE1)
         self.ax.set_xlabel(r'$I(\omega)$')
         self.ax.set_ylabel(r'$I(2\omega)$')
 
@@ -211,6 +191,7 @@ class MyWindow(BaseWindow):
                                   zorder=9)
         self.line.set_data([], [])
 
+        self.toolbar.update()    # zoom history of the previous sample
         self.fg.canvas.draw()
 
     def default_save_name(self):
