@@ -139,6 +139,9 @@ class BaseWindow(Gtk.Window):
         pack(self.bxlist, self.bxbutton, self.btSalva)
         self.bxlist.set_margin_start(5)
         self.bxlist.set_margin_end(5)
+        # GTK 4 propagates the buttons' hexpand up to their parents: without this
+        # the table column would take half of the window
+        self.bxlist.set_hexpand(False)
 
         pack(self.bxTodos, self.boxV, expand=True)
         pack(self.bxTodos, self.bxlist)
