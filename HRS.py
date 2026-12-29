@@ -1,4 +1,4 @@
-#/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 @author: Eduardo
@@ -13,7 +13,6 @@ from matplotlib.lines import Line2D
 import numpy as np
 import os
 from scipy.optimize import curve_fit
-import string
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -93,8 +92,8 @@ class MyWindow(Gtk.Window):
         self.ax = self.fg.add_subplot(111)
 
         self.ax.set_title('HRS Signal')
-        self.ax.set_xlabel('$I(\omega)$')
-        self.ax.set_ylabel('$I(2\omega)$')
+        self.ax.set_xlabel(r'$I(\omega)$')
+        self.ax.set_ylabel(r'$I(2\omega)$')
 
         self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
 
@@ -104,8 +103,8 @@ class MyWindow(Gtk.Window):
 
         self.fg2 = plt.figure()
         self.ax2 = self.fg2.add_subplot(111)
-        self.ax2.set_xlabel('$I(\omega)$')
-        self.ax2.set_ylabel('$I(2\omega)$')
+        self.ax2.set_xlabel(r'$I(\omega)$')
+        self.ax2.set_ylabel(r'$I(2\omega)$')
         self.line2, = self.ax2.plot([], [], 'o')
         self.ax2.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
 
@@ -114,7 +113,7 @@ class MyWindow(Gtk.Window):
         self.fg4 = plt.figure()
         self.ax4 = self.fg4.add_subplot(111)
         self.ax4.set_xlabel('Concentration')
-        self.ax4.set_ylabel('$I(2\omega)/I^2(\omega)$')
+        self.ax4.set_ylabel(r'$I(2\omega)/I^2(\omega)$')
         self.line4, = self.ax4.plot([], [], 'ok')
         self.l4 = Line2D([], [], color='red', linewidth=1.5)
         self.ax4.add_line(self.l4)
@@ -182,6 +181,9 @@ class MyWindow(Gtk.Window):
         # self.treeview.set_cursor(self.listline)
 
     def removelast(self, event):
+        if not getattr(self, 'quad', None):
+            return
+
         self.quad.pop()
         self.listline -= 1
         self.liststore[self.listline][2] = 0.0
@@ -200,7 +202,7 @@ class MyWindow(Gtk.Window):
         else:
             self.set_title(self.direc)
 
-            self.filename = string.split(self.filepath.get_text(), '/')[-1]
+            self.filename = self.filepath.get_text().split('/')[-1]
             self.foldername = self.direc.replace(self.filename, "")
 
             self.filepath.set_sensitive(False)
@@ -208,10 +210,7 @@ class MyWindow(Gtk.Window):
             self.btBrowse.set_sensitive(False)
             self.btFile.set_sensitive(False)
 
-            try:
-                os.mkdir('%s/Params' % self.foldername)
-            except:
-                pass
+            os.makedirs('%s/Params' % self.foldername, exist_ok=True)
 
             self.ax.cla()
             self.plota()
@@ -245,21 +244,13 @@ class MyWindow(Gtk.Window):
         dialog.set_transient_for(self)
         response = dialog.run()
 
-        if response == Gtk.ResponseType.OK:
-            self.liststore.clear()
-            self.btFile.set_sensitive(True)
-            self.quad = []
-            self.listline = 0
-
-            self.conc = np.genfromtxt(dialog.get_filename(), dtype=None)
-            # self.conc = self.conc[::-1]
-
-        elif response == Gtk.ResponseType.CANCEL:
+        if response != Gtk.ResponseType.OK:
             print("Cancel clicked")
+            dialog.destroy()
+            return
 
-        # self.treeview.set_cursor(self.listline)
+        concfile = dialog.get_filename()
         self.concpath = dialog.get_current_folder()
-
         dialog.destroy()
 
         dialog2 = Gtk.FileChooserDialog(
@@ -271,14 +262,23 @@ class MyWindow(Gtk.Window):
         dialog2.set_current_folder(self.concpath)
         response2 = dialog2.run()
 
-        if response2 == Gtk.ResponseType.OK:
-            self.Abs = np.genfromtxt(dialog2.get_filename(), dtype=float)
-            # self.Abs = self.Abs[::-1]
-
-        elif response2 == Gtk.ResponseType.CANCEL:
+        if response2 != Gtk.ResponseType.OK:
             print("Cancel clicked")
+            dialog2.destroy()
+            return
 
+        absfile = dialog2.get_filename()
         dialog2.destroy()
+
+        self.liststore.clear()
+        self.btFile.set_sensitive(True)
+        self.quad = []
+        self.listline = 0
+
+        # atleast_1d/2d: a file with a single row would otherwise be 0-d/1-d
+        self.conc = np.atleast_1d(
+            np.genfromtxt(concfile, dtype=None, encoding='utf-8'))
+        self.Abs = np.atleast_2d(np.genfromtxt(absfile, dtype=float))
 
         if len(self.conc) == len(self.Abs):
             for i in range(0, len(self.conc)):
@@ -355,13 +355,13 @@ class MyWindow(Gtk.Window):
 
         self.ax.cla()
         self.ax.set_title('HRS Signal')
-        self.ax.set_xlabel('$I(\omega)$')
-        self.ax.set_ylabel('$I(2\omega)$')
+        self.ax.set_xlabel(r'$I(\omega)$')
+        self.ax.set_ylabel(r'$I(2\omega)$')
 
         self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
 
         self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
-                                 useblit=False, rectprops=dict(
+                                 useblit=False, props=dict(
                                      alpha=0.7, facecolor='#aec7e8'))
 
         self.Imps = np.genfromtxt(self.filepath.get_text(), skip_footer=21)
@@ -429,9 +429,22 @@ class MyWindow(Gtk.Window):
 
         dialog.destroy()
 
+    def alertnodata(self):
+        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
+                                   Gtk.ButtonsType.OK, "Nothing to save")
+        dialog.format_secondary_text(
+            "Please analyse at least one sample (Next) before saving")
+        dialog.run()
+
+        dialog.destroy()
+
     def Salva(self, event):
 
-        self.samplename = string.split(self.filename, '_')[0]
+        if not getattr(self, 'quad', None) or not hasattr(self, 'filename'):
+            self.alertnodata()
+            return
+
+        self.samplename = self.filename.split('_')[0]
 
         dialog = Gtk.FileChooserDialog(
             "Save file", None, Gtk.FileChooserAction.SAVE, (
@@ -455,7 +468,12 @@ class MyWindow(Gtk.Window):
         dialog.destroy()
 
 
-win = MyWindow()
-win.connect("delete-event", Gtk.main_quit)
-win.show_all()
-Gtk.main()
+def main():
+    win = MyWindow()
+    win.connect("delete-event", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == '__main__':
+    main()
