@@ -1,4 +1,4 @@
-# /usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 @author: Eduardo
@@ -14,7 +14,6 @@ import numpy as np
 import sys
 import os
 from scipy.optimize import curve_fit
-import string
 # import subprocess
 
 import gi
@@ -99,7 +98,7 @@ class MyWindow(Gtk.Window):
         self.ax = self.fg.add_subplot(111)
 
         self.ax.set_title('Absorption Spectrum')
-        self.ax.set_xlabel('$\lambda$ (nm)')
+        self.ax.set_xlabel(r'$\lambda$ (nm)')
         self.ax.set_ylabel('A (O.D)')
 
         self.cv1 = FigureCanvas(self.fg)
@@ -109,7 +108,7 @@ class MyWindow(Gtk.Window):
         self.fg2 = plt.figure()
         self.ax2 = self.fg2.add_subplot(111)
         self.ax2.set_title('Absorption Todas')
-        self.ax2.set_xlabel('$\lambda$ (nm)')
+        self.ax2.set_xlabel(r'$\lambda$ (nm)')
         self.ax2.set_ylabel('A (O.D)')
 
         self.line2, = self.ax2.plot([], [])
@@ -174,6 +173,9 @@ class MyWindow(Gtk.Window):
         sys.exit()
 
     def removelast(self, event):
+        if not getattr(self, 'quad', None):
+            return
+
         self.quad.pop()
         self.listline -= 1
         self.liststore[self.listline][2] = 0.0
@@ -226,17 +228,16 @@ class MyWindow(Gtk.Window):
             self.quad = []
             self.listline = 0
 
-            self.conc = open(dialog.get_filename(), 'r')
-
-            try:
-                for line in self.conc:
-                    (self.smp, self.phi) = line.split()
-                    # self.phi = float(self.phi)
-                    self.liststore.append([self.smp, self.phi, 0.0])
-                    # self.liststore.append([
-                    #     self.smp, format(self.phi, '.2e'), 0.0])
-            except:
-                self.alertconc()
+            with open(dialog.get_filename(), 'r') as concfile:
+                try:
+                    for line in concfile:
+                        (self.smp, self.phi) = line.split()
+                        # self.phi = float(self.phi)
+                        self.liststore.append([self.smp, self.phi, 0.0])
+                        # self.liststore.append([
+                        #     self.smp, format(self.phi, '.2e'), 0.0])
+                except ValueError:
+                    self.alertconc()
 
         elif response == Gtk.ResponseType.CANCEL:
             print("Cancel clicked")
@@ -292,14 +293,14 @@ class MyWindow(Gtk.Window):
 
             self.fg4.canvas.draw()
 
-        except:
+        except (ValueError, TypeError, RuntimeError, IndexError):
             print('intervalo')
 
     def plota(self):
         print('Analising sample: %s' % self.filepath.get_text())
 
         self.ax.set_title('Absorption Spectrum')
-        self.ax.set_xlabel('$\lambda$ (nm)')
+        self.ax.set_xlabel(r'$\lambda$ (nm)')
         self.ax.set_ylabel('A (O.D)')
         self.ax.set_xlim(350, 950)
         self.ax.set_ylim(-0.1, 3)
@@ -307,7 +308,7 @@ class MyWindow(Gtk.Window):
         self.ax.ticklabel_format(style='sci', scilimits=(-2, 2), axis='both')
 
         self.span = SpanSelector(self.ax, self.onselect, 'horizontal',
-                                 useblit=False, rectprops=dict(
+                                 useblit=False, props=dict(
                                      alpha=0.7, facecolor='#aec7e8'))
 
         self.spect = np.genfromtxt(self.filepath.get_text(), skip_header=2)
@@ -366,10 +367,23 @@ class MyWindow(Gtk.Window):
 
         dialog.destroy()
 
+    def alertnodata(self):
+        dialog = Gtk.MessageDialog(self, 0, Gtk.MessageType.INFO,
+                                   Gtk.ButtonsType.OK, "Nothing to save")
+        dialog.format_secondary_text(
+            "Please analyse at least one sample (Next) before saving")
+        dialog.run()
+
+        dialog.destroy()
+
     def Salva(self, event):
 
-        self.filename = string.split(self.filepath.get_text(), '/')[-1]
-        self.samplename = string.split(self.filename, '_')[0]
+        if not getattr(self, 'quad', None):
+            self.alertnodata()
+            return
+
+        self.filename = self.filepath.get_text().split('/')[-1]
+        self.samplename = self.filename.split('_')[0]
 
         dialog = Gtk.FileChooserDialog(
             "Save file", None, Gtk.FileChooserAction.SAVE, (
@@ -399,7 +413,8 @@ class MyWindow(Gtk.Window):
         return a/(x**4)
 
     def Baseline(self, x, a):
-        return a
+        # array (not scalar): newer matplotlib rejects a scalar in set_data
+        return np.full_like(x, a, dtype=float)
 
     def Parabola(self, x, a, b):
         return a*x**2 + b
@@ -408,7 +423,12 @@ class MyWindow(Gtk.Window):
         return a*x + b
 
 
-win = MyWindow()
-win.connect("delete-event", Gtk.main_quit)
-win.show_all()
-Gtk.main()
+def main():
+    win = MyWindow()
+    win.connect("delete-event", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == '__main__':
+    main()
